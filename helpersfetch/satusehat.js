@@ -53,9 +53,38 @@ async function auth() {
 
 }
 // auth();
-async function fetchSatusehat(method, patch, data) {
-    let authData = await auth();
-    let config = {
+// async function fetchSatusehat(method, patch, data) {
+//     let authData = await auth();
+//     let config = {
+//         method: method,
+//         maxBodyLength: Infinity,
+//         url: `${process.env.URL_SATUSEHAT}${patch}`,
+//         headers: {
+//             'Authorization': `Bearer ${authData.access_token}`
+//         },
+//         data: data
+//     };
+//     try {
+//         const response = await axios(config);
+//         // let random = getRandomInt(500, 1000);
+//         // console.log("fetchSatusehat", random, method, patch);
+//         // await new Promise(resolve => setTimeout(resolve, random));
+//         return response.data;
+//     }
+//     catch (error) {
+//         // console.log(error);
+//         // await new Promise(resolve => setTimeout(resolve, 1000));
+//         console.log(error.response.status, method, patch);
+//         console.log(JSON.stringify(error.response.data));
+//         return {
+//             total: 0,
+//             response: error.response.data
+//         };
+//     }
+// }
+async function fetchSatusehat(method, patch, data, retries = 3) {
+    const authData = await auth();
+    const config = {
         method: method,
         maxBodyLength: Infinity,
         url: `${process.env.URL_SATUSEHAT}${patch}`,
@@ -64,21 +93,34 @@ async function fetchSatusehat(method, patch, data) {
         },
         data: data
     };
+
     try {
         const response = await axios(config);
-        // let random = getRandomInt(500, 1000);
-        // console.log("fetchSatusehat", random, method, patch);
-        // await new Promise(resolve => setTimeout(resolve, random));
         return response.data;
-    }
-    catch (error) {
-        // console.log(error);
-        // await new Promise(resolve => setTimeout(resolve, 1000));
-        console.log(error.response.status, method, patch);
-        console.log(JSON.stringify(error.response.data));
+    } catch (error) {
+        const status = error.response?.status;
+        const responseData = error.response?.data;
+
+        if (status === 429 && retries > 0) {
+            const retryAfterHeader = error.response?.headers?.['retry-after'];
+            const waitTimeMs = retryAfterHeader
+                ? parseInt(retryAfterHeader, 10) * 1000
+                : 30000;
+
+            console.warn(`Rate limit (429) [${method} ${patch}]. Mengulang dalam ${waitTimeMs / 1000} detik... (Sisa percobaan: ${retries})`);
+            await delay(waitTimeMs);
+
+            return fetchSatusehat(method, patch, data, retries - 1);
+        }
+
+        console.log(status || error.message, method, patch);
+        if (responseData) {
+            console.log(JSON.stringify(responseData));
+        }
+
         return {
             total: 0,
-            response: error.response.data
+            response: responseData || error.message
         };
     }
 }
