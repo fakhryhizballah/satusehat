@@ -110,10 +110,13 @@ async function fetchSatusehatPatch(method, patch, data) {
 
 async function fetchSatusehatBatch(method, data, retryCount = 0) {
     const MAX_RETRIES = 3; // Batas maksimal percobaan ulang agar tidak infinite loop
-    const RETRY_DELAY = 10000; // 10 detik dalam milidetik
+    const RETRY_DELAY = 30000; // 10 detik dalam milidetik
 
     let authData = await auth();
-    data = JSON.stringify(data);
+    // data = JSON.stringify(data);
+    // JANGAN timpa variabel 'data' asli! Gunakan variabel baru 'payload'
+    const payload = typeof data === 'string' ? data : JSON.stringify(data);
+
     let config = {
         method: method,
         maxBodyLength: Infinity,
@@ -122,7 +125,8 @@ async function fetchSatusehatBatch(method, data, retryCount = 0) {
             'Authorization': `Bearer ${authData.access_token}`,
             'Content-Type': 'application/json'
         },
-        data: data
+        // data: data
+        data: payload 
     };
     try {
         const response = await axios(config);
