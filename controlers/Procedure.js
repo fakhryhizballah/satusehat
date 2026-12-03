@@ -59,7 +59,10 @@ async function kirimICD9(date) {
         include: [
             {
                 model: icd9,
-                as: 'prosedur'
+                as: 'prosedur',
+                where: {
+                    kode: { [Op.notIn]: ['38.630'] }
+                }
             }
         ],
         order: [
