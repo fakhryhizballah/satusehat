@@ -108,7 +108,10 @@ async function fetchSatusehatPatch(method, patch, data) {
     }
 }
 
-async function fetchSatusehatBatch(method, data) {
+async function fetchSatusehatBatch(method, data, retryCount = 0) {
+    const MAX_RETRIES = 3; // Batas maksimal percobaan ulang agar tidak infinite loop
+    const RETRY_DELAY = 10000; // 10 detik dalam milidetik
+
     let authData = await auth();
     data = JSON.stringify(data);
     let config = {
@@ -131,10 +134,28 @@ async function fetchSatusehatBatch(method, data) {
     catch (error) {
         console.log(error.response.status);
         console.log(JSON.stringify(error.response.data));
+        // 1. Tangani Error 429 (Rate Limit)
+        const status = error.response?.status;
+        if (status === 429 && retryCount < MAX_RETRIES) {
+            console.log(`Terkena Rate Limit (429). Mencoba kirim ulang dalam 10 detik... (Percobaan ke-${retryCount + 1})`);
+
+            // Jeda 10 detik
+            await new Promise(resolve => setTimeout(resolve, RETRY_DELAY));
+
+            // Panggil ulang fungsi ini dengan data asli (sebelum di-stringify ulang)
+            return fetchSatusehatBatch(method, data, retryCount + 1);
+        }
+
+        // 2. Tangani error lain atau jika batas retry sudah habis
+        // Menggunakan optional chaining (?.) agar tidak crash jika struktur JSON bukan FHIR OperationOutcome
+        const issueCode = responseData?.issue?.[0]?.code
+            || responseData?.fault?.detail?.errorcode
+            || 'UNKNOWN_ERROR';
+
         return {
             total: 0,
             response: error.response.data,
-            issue: error.response.data.issue[0].code
+            issue: issueCode
         };
     }
 }
