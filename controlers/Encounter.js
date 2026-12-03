@@ -9,7 +9,7 @@ const { getPractitioner , getPatient } = require("./identitas");
 
 async function kirimEncounter(date) {
     let dateFormatted = date.split("-").join("/").replace(/-/g, "/");
-    console.log(dateFormatted);
+    console.log('Prosess Encounter ', dateFormatted);
     let notIn = await blukEncounter(dateFormatted);
     let dataReg = await reg_periksa.findAll({
         where: {
@@ -161,16 +161,25 @@ async function kirimEncounter(date) {
         });
         console.log('berhasil terkirim:', kirimBundle.total);
         if (kirimBundle.total == 0) {
-            console.log(kirimBundle.error);
             console.log(JSON.stringify(kirimBundle, null, 2));
-            // throw new Error(kirimBundle.error);
-            return
-        }
-        for (let i = 0; i < bundel.entry.length; i++) {
-            let data = bundel.entry[i].resource;
-            data.id = kirimBundle.entry[i].response.resourceID;
-            let x = await Encounter.create(data).catch(err => console.log(err));
+            console.log(JSON.stringify(bundel.entry, null, 2));
+            if (kirimBundle.issue === "duplicate") {
+                for (let y of bundel.entry) {
+                    let subject = y.resource.subject.reference.replace('Patient/', '')
+                    console.log(subject, y.resource.identifier[0].value)
+                    await getEncounter(subject, y.resource.identifier[0].value)
+
+                }
+            } else {
+                return
+            }
+        } else {
+            for (let i = 0; i < bundel.entry.length; i++) {
+                let data = bundel.entry[i].resource;
+                data.id = kirimBundle.entry[i].response.resourceID;
+                let x = await Encounter.create(data).catch(err => console.log(err));
             // console.log(x)
+            }
         }
     }
     console.log("selesai", "pasien tidak ada", pasienNotExist, "data yang akan dikirim :", bundel.entry.length, "dari total data:", dataReg.length);

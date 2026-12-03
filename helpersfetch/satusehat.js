@@ -66,14 +66,14 @@ async function fetchSatusehat(method, patch, data) {
     };
     try {
         const response = await axios(config);
-        let random = getRandomInt(500, 1000);
-        console.log("fetchSatusehat", random, method, patch);
-        await new Promise(resolve => setTimeout(resolve, random));
+        // let random = getRandomInt(500, 1000);
+        // console.log("fetchSatusehat", random, method, patch);
+        // await new Promise(resolve => setTimeout(resolve, random));
         return response.data;
     }
     catch (error) {
-        console.log(error);
-        await new Promise(resolve => setTimeout(resolve, 1000));
+        // console.log(error);
+        // await new Promise(resolve => setTimeout(resolve, 1000));
         return {
             total: 0,
             response: error.response.data
@@ -120,16 +120,17 @@ async function fetchSatusehatBatch(method, data) {
     };
     try {
         const response = await axios(config);
-        let random = getRandomInt(100, 1000);
-        console.log("fetchSatusehatBatch", random, method);
-        await new Promise(resolve => setTimeout(resolve, random));
+        // let random = getRandomInt(100, 1000);
+        // console.log("fetchSatusehatBatch", random, method);
+        // await new Promise(resolve => setTimeout(resolve, random));
         return response.data;
     }
     catch (error) {
         // console.log(error);
         return {
             total: 0,
-            response: error.response.data
+            response: error.response.data,
+            issue: error.response.data.issue[0].code
         };
     }
 }

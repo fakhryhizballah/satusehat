@@ -20,7 +20,7 @@ async function getPractitioner(nik, attributes) {
         return isexist
     } else {
         let cariIHSnumber = await fetchSatusehat("GET", `/Practitioner?identifier=https://fhir.kemkes.go.id/id/nik|${nik}`)
-        console.log(nik)
+        // console.log(nik)
         if (cariIHSnumber.total > 0) {
             console.log(cariIHSnumber.entry[0].resource.id);
             let dataIHSnumber = await fetchSatusehat("GET", `/Practitioner/${cariIHSnumber.entry[0].resource.id}`)
@@ -63,15 +63,15 @@ async function getPractitioner(nik, attributes) {
     }
 }
 async function getPatient(nik, attributes) {
+    let getIHS = await client.json.get('satusehat:null:Patient:' + nik);
+    if (getIHS) {
+        return false
+    }
     let isexist = await Patient.findOne({
         'identifier.value': nik
     }, attributes)
     if (isexist) {
         return isexist
-    }
-    let getIHS = await client.json.get('satusehat:null:Patient:' + nik);
-    if (getIHS) {
-        return false
     }
     let cariIHSnumber = await fetchSatusehat("GET", `/Patient?identifier=https://fhir.kemkes.go.id/id/nik|${nik}`)
     if (cariIHSnumber.total > 0) {
