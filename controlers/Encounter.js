@@ -48,12 +48,14 @@ async function kirimEncounter(date) {
             console.log("pasien tidak ada", pasienNotExist, x.no_rawat, x.pasien.no_ktp)
             continue
         }
-        let dataEncounter = await getEncounter(ihsPasen.id, x.no_rawat)
-        if (dataEncounter) {
-            console.log(dataEncounter)
-            console.log("encounter sudah ada")
-            continue
-        }
+
+        // let dataEncounter = await getEncounter(ihsPasen.id, x.no_rawat)
+        // if (dataEncounter) {
+        //     console.log(dataEncounter)
+        //     console.log("encounter sudah ada")
+        //     continue
+        // }
+
         let ihsPetugas = await getPractitioner(x.pegawai.no_ktp, 'id name')
         if (!ihsPetugas) {
             console.log(x.pegawai)
@@ -151,15 +153,16 @@ async function kirimEncounter(date) {
         bundel.entry.push(encounterEntry);
         console.log("data yang akan dikirim :", bundel.entry.length, "dari total data:", dataReg.length);
     }
-    console.log(bundel.entry.length);
+    console.log('total Encounter:', bundel.entry.length);
     if (bundel.entry.length > 0) {
         let kirimBundle = await fetchSatusehatBatch("POST", bundel).catch((err) => {
             console.log(JSON.stringify(err, null, 2));
             return
         });
-        console.log(kirimBundle);
+        console.log('berhasil terkirim:', kirimBundle.total);
         if (kirimBundle.total == 0) {
             console.log(kirimBundle.error);
+            console.log(JSON.stringify(kirimBundle, null, 2));
             // throw new Error(kirimBundle.error);
             return
         }

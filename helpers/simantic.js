@@ -4,6 +4,7 @@ const mongoose = require("mongoose");
 const Alergi = require("../modelsMongoose/Alergi");
 const Radiologi = require("../modelsMongoose/Radiologi");
 const OpenAI = require("openai");
+const { jns_perawatan_radiologi } = require("../models");
 
 const REDIS_DB = parseInt(process.env.REDIS_DB || "0", 10);
 const EMBEDDING_MODEL = process.env.EMBEDDING_MODEL || "Qwen3-Embedding-4B-4bit-DWQ";
@@ -218,8 +219,8 @@ async function retrieveContext(query, topK = 2, scoreThreshold = 0.3, index = IN
         .filter((item) => item.score > scoreThreshold);
 
     if (relevant.length === 0) return "Tidak ada context yang relevan.";
-    console.log(relevant);
-    return relevant.map((r) => r.content).join("\n---\n");
+    // console.log(relevant.map((r) => r.content).join("\n---\n"));
+    return relevant;
 }
 
 async function find_alerg(nama) {
@@ -243,32 +244,50 @@ async function main() {
 
 async function RadiologiCek() {
     await client.connect();
+    await mongoose.connect(process.env.MONGO_URI);
     // await initVectorIndex();
-    // await mongoose.connect(process.env.MONGO_URI);
-    // const dataRadiologi = await Radiologi.find({}).lean();
-    // console.log(dataRadiologi);
-    // console.log(dataRadiologi[0]['Nama Pemeriksaan']);
-    // for (let x of dataRadiologi) {
-    //     console.log(`Processing: ${x._id}`);
-    //     const content = `${x["Nama Pemeriksaan"]} ${x.Display}`.replace(/[()[\]{}]|[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim().toLowerCase().replace(/\s+/g, " ");;
-    //     const embedding = await getEmbedding(content);
+    let dataRadiolog = await jns_perawatan_radiologi.findAll({
+        attributes: ['nm_perawatan', 'kd_jenis_prw'],
+        where: {
+            status: 1
+        }
+    })
+    let y = [];
 
-    //     await saveChunkToRedisRadiologi(
-    //         x._id.toString(),
-    //         {
-    //             content,
-    //             category: x['Nama Pemeriksaan'],
-    //             coding_system: x['Code System'],
-    //             coding_code: x['Code'],
-    //             coding_display: x['Display'],
-    //             text: x['Component'],
-    //         },
-    //         embedding
-    //     );
+    // for (let x of dataRadiolog) {
+    //     const content = `${x.nm_perawatan}`.replace(/[()[\]{}]|[.,\/#!$%\^&\*;:{}=\-_`~()]/g, "").trim().toLowerCase().replace(/\s+/g, " ");;
+    //     console.log(content);
+    //     const findMapRadiologi = await retrieveContext(content, 5, 0.3, "idx:radiologi");
+    //     console.log(findMapRadiologi);
+    //     try {
+    //         await Radiologi.create({
+    //             kd_jenis_prw: x.kd_jenis_prw,
+    //             nm_perawatan: x.nm_perawatan,
+    //             score: findMapRadiologi[0].score,
+    //             coding_code: findMapRadiologi[0].coding_code,
+    //             coding_display: findMapRadiologi[0].coding_display,
+    //             coding_system: findMapRadiologi[0].coding_system
+    //         })
+    //     } catch (error) {
+    //         y.push({
+    //             kd_jenis_prw: x.kd_jenis_prw,
+    //             nm_perawatan: x.nm_perawatan,
+    //             score: findMapRadiologi[0].score,
+    //             coding_code: findMapRadiologi[0].coding_code,
+    //             coding_display: findMapRadiologi[0].coding_display,
+    //             coding_system: findMapRadiologi[0].coding_system
+    //         })
+    //     }
+
     // }
-    // return dataRadiologi;
+    // console.log(y);
+    // console.log(y.length);
+    // console.log(dataRadiolog.length);
     // retrieveContext("CT SCAN SINUS PARANASAL DENGAN KONTRAS", 5, 0.3, "idx:radiologi");
-    retrieveContext("USG ABDOMEN", 5, 0.3, "idx:radiologi");
-    // retrieveContext("BONE SURVEY CR", 5, 0.3, "idx:radiologi");
+    // let x = await retrieveContext("CT SCAN KEPALA POLOS", 5, 0.3, "idx:radiologi");
+    // console.log(x);
+    let cari = await retrieveContext("XR Abdomen 2", 5, 0.3, "idx:radiologi");
+    console.log(cari);
+
 }
 RadiologiCek();

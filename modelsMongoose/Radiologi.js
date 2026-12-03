@@ -1,26 +1,11 @@
 const mongoose = require('mongoose');
 
 const radiologiSchema = new mongoose.Schema({
-	kategoriKelompokPemeriksaan: { type: String, trim: true },
-	namaPemeriksaan: { type: String, required: true, trim: true },
-	permintaanHasil: { type: String, trim: true },
-	code: { type: String, trim: true },
-	display: { type: String, trim: true },
-	component: { type: mongoose.Schema.Types.Mixed },
-	property: { type: String, trim: true },
-	timing: { type: mongoose.Schema.Types.Mixed },
-	system: { type: String, trim: true },
-	scale: { type: String, trim: true },
-	method: { type: String, trim: true },
-	unitOfMeasure: { type: String, trim: true },
-	codeSystem: { type: String, trim: true },
-	bodySiteCode: { type: String, trim: true },
-	bodySiteDisplay: { type: String, trim: true },
-	bodySiteCodeSystem: { type: String, trim: true },
-	versionFirstReleased: { type: String, trim: true },
-	versionLastChanged: { type: String, trim: true },
-	firstReleasedDate: { type: Date },
-	lastChangedDate: { type: Date }
-}, { versionKey: false });
+	coding_code: { type: String, required: true, unique: true },
+	kd_jenis_prw: { type: String, required: true, unique: true },
+	coding_display: { type: String },
+	coding_system: { type: String },
+}, { strict: false });
+//index
 
 module.exports = mongoose.model('Radiologi', radiologiSchema);
