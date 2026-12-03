@@ -74,6 +74,8 @@ async function fetchSatusehat(method, patch, data) {
     catch (error) {
         // console.log(error);
         // await new Promise(resolve => setTimeout(resolve, 1000));
+        console.log(JSON.stringify(error.response));
+        console.log(JSON.stringify(error.response.data));
         return {
             total: 0,
             response: error.response.data
@@ -97,7 +99,8 @@ async function fetchSatusehatPatch(method, patch, data) {
         return response.data;
     }
     catch (error) {
-        console.log(error);
+        console.log(JSON.stringify(error.response));
+        console.log(JSON.stringify(error.response.data));
         return {
             total: 0,
             response: error.response.data
@@ -126,7 +129,8 @@ async function fetchSatusehatBatch(method, data) {
         return response.data;
     }
     catch (error) {
-        // console.log(error);
+        console.log(JSON.stringify(error.response));
+        console.log(JSON.stringify(error.response.data));
         return {
             total: 0,
             response: error.response.data,
