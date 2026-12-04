@@ -20,16 +20,34 @@ module.exports = (sequelize, DataTypes) => {
   }
   jns_perawatan_lab.init({
     kd_jenis_prw: {
-      type: DataTypes.STRING,
+      type: DataTypes.STRING(15),
       primaryKey: true,
     },
-    nm_perawatan: DataTypes.STRING,
+    nm_perawatan: {
+      type: DataTypes.STRING(80),
+      field: 'nm_perawatan',
+    },
     bagian_rs: DataTypes.DOUBLE,
     bhp: DataTypes.DOUBLE,
+    tarif_perujuk: DataTypes.DOUBLE,
+    tarif_tindakan_dokter: DataTypes.DOUBLE,
+    tarif_tindakan_petugas: DataTypes.DOUBLE,
+    kso: DataTypes.DOUBLE,
+    menejemen: DataTypes.DOUBLE,
     total_byr: DataTypes.DOUBLE,
-    kelas: DataTypes.ENUM('-', 'Rawat Jalan', 'Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas Utama', 'Kelas VIP', 'Kelas VVIP'),
-    kategori: DataTypes.ENUM('PK', 'PA', 'MB'),
-    status: DataTypes.ENUM('1','0'),
+    kd_pj: {
+      type: DataTypes.CHAR(3),
+      field: 'kd_pj',
+    },
+    status: {
+      type: DataTypes.ENUM('0', '1'),
+    },
+    kelas: {
+      type: DataTypes.ENUM('-', 'Rawat Jalan', 'Kelas 1', 'Kelas 2', 'Kelas 3', 'Kelas Utama', 'Kelas VIP', 'Kelas VVIP'),
+    },
+    kategori: {
+      type: DataTypes.ENUM('PK', 'PA', 'MB'),
+    },
 
     // createdAt: { type: DataTypes.DATE, field: 'created_at' },
     // updatedAt: { type: DataTypes.DATE, field: 'updated_at' },

@@ -5,7 +5,13 @@ const { prosedur_pasien, icd9 } = require("../models");
 const { Op } = require("sequelize");
 const crypto = require('crypto');
 const { fetchSatusehat, fetchSatusehatPatch, fetchSatusehatBatch } = require("../helpersfetch/satusehat");
-
+function chunkArray(array, maxSize) {
+    const chunks = [];
+    for (let i = 0; i < array.length; i += maxSize) {
+        chunks.push(array.slice(i, i + maxSize));
+    }
+    return chunks;
+}
 async function kirimICD9(date) {
     let dateFormatted = date.split("-").join("/").replace(/-/g, "/");
     console.log("Processing Kirim ICD 9 Date/No Rawat:", dateFormatted);
@@ -90,6 +96,8 @@ async function kirimICD9(date) {
         //         let dataExist = await Procedure.create(findisExist.entry[0].resource);
         //     }
         //     continue
+        // } else {
+        //     console.log("Not Exis", `/Procedure?encounter=${findEncounter.id}&code=${x.prosedur.kode}`)
         // }
         const procedureData = new ClinicalProcedure({
             icd9Code: x.prosedur.kode,
@@ -111,39 +119,86 @@ async function kirimICD9(date) {
         bundel.entry.push(entry);
     }
     // console.log(JSON.stringify(bundel, null, 2));
-    let kirimBundle = await fetchSatusehatBatch("POST", bundel).catch((err) => {
-        console.log(JSON.stringify(err, null, 2));
-        return
-    });
+    const entryChunks = bundel.entry.length > 200
+        ? chunkArray(bundel.entry, 100)
+        : [bundel.entry];
 
-    if (kirimBundle.total == 0 || kirimBundle == undefined) {
-        // console.log(kirimBundle.response);
-        console.log(JSON.stringify(bundel, null, 2));
-        console.log(JSON.stringify(kirimBundle, null, 2));
-        throw new Error(kirimBundle.error);
-    }
-    // for (let i = 0; i < bundel.entry.length; i++) {
-    //     let data = bundel.entry[i].resource;
-    //     data.id = kirimBundle.entry[i].response.resourceID;
-    //     await Procedure.create(data).catch((err) => {
-    //         console.log(err);
-    //     });
-    // }
-    const proceduresData = bundel.entry.map((entry, i) => {
-        const data = { ...entry.resource };
-        data.id = kirimBundle.entry[i]?.response?.resourceID;
-        return data;
-    });
+    let totalTerkirim = 0;
 
-    // 2. Eksekusi bulk insert ke MongoDB
-    try {
-        const result = await Procedure.insertMany(proceduresData, { ordered: false });
-        console.log(`Berhasil insert ${result.length} dokumen Procedure.`);
-    } catch (err) {
-        console.error("Gagal melakukan bulk insert:", err);
+    for (let index = 0; index < entryChunks.length; index++) {
+        const chunk = entryChunks[index];
+        const subBundel = {
+            resourceType: "Bundle",
+            type: "transaction",
+            entry: chunk
+        };
+
+        console.log(`Mengirim batch ${index + 1}/${entryChunks.length} (${chunk.length} entry)...`);
+
+        const kirimBundle = await fetchSatusehatBatch("POST", subBundel).catch((err) => {
+            console.log(JSON.stringify(err, null, 2));
+            return undefined;
+        });
+
+        // Pengecekan undefined ditaruh di awal agar tidak memicu TypeError saat membaca .total
+        if (!kirimBundle || kirimBundle.total == 0) {
+            console.log(JSON.stringify(subBundel, null, 2));
+            console.log(JSON.stringify(kirimBundle, null, 2));
+            throw new Error(kirimBundle?.error || `Gagal mengirim batch ${index + 1} ke SATUSEHAT`);
+        }
+
+        const proceduresData = subBundel.entry.map((entry, i) => {
+            const data = { ...entry.resource };
+            data.id = kirimBundle.entry?.[i]?.response?.resourceID;
+            return data;
+        });
+
+        // Eksekusi bulk insert ke MongoDB per batch
+        try {
+            const result = await Procedure.insertMany(proceduresData, { ordered: false });
+            console.log(`Batch ${index + 1}: Berhasil insert ${result.length} dokumen Procedure.`);
+        } catch (err) {
+            console.error(`Batch ${index + 1}: Gagal melakukan bulk insert:`, err);
+        }
+
+        totalTerkirim += kirimBundle.entry?.length || 0;
     }
-    console.log("Total Kirim ICD9:", kirimBundle.entry.length);
+
+    console.log("Total Kirim ICD9:", totalTerkirim);
     console.log("Selesai Kirim ICD9:", date);
+    // let kirimBundle = await fetchSatusehatBatch("POST", bundel).catch((err) => {
+    //     console.log(JSON.stringify(err, null, 2));
+    //     return
+    // });
+
+    // if (kirimBundle.total == 0 || kirimBundle == undefined) {
+    //     // console.log(kirimBundle.response);
+    //     console.log(JSON.stringify(bundel, null, 2));
+    //     console.log(JSON.stringify(kirimBundle, null, 2));
+    //     throw new Error(kirimBundle.error);
+    // }
+    // // for (let i = 0; i < bundel.entry.length; i++) {
+    // //     let data = bundel.entry[i].resource;
+    // //     data.id = kirimBundle.entry[i].response.resourceID;
+    // //     await Procedure.create(data).catch((err) => {
+    // //         console.log(err);
+    // //     });
+    // // }
+    // const proceduresData = bundel.entry.map((entry, i) => {
+    //     const data = { ...entry.resource };
+    //     data.id = kirimBundle.entry[i]?.response?.resourceID;
+    //     return data;
+    // });
+
+    // // 2. Eksekusi bulk insert ke MongoDB
+    // try {
+    //     const result = await Procedure.insertMany(proceduresData, { ordered: false });
+    //     console.log(`Berhasil insert ${result.length} dokumen Procedure.`);
+    // } catch (err) {
+    //     console.error("Gagal melakukan bulk insert:", err);
+    // }
+    // console.log("Total Kirim ICD9:", kirimBundle.entry.length);
+    // console.log("Selesai Kirim ICD9:", date);
     return
 }
 
