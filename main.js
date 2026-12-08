@@ -88,8 +88,17 @@ async function loop(jumlah) {
     }
 }
 
-loop(48);
-// kirimObservation("2026-09-25");
+loop(10);
+// (async () => {
+//     for (let i = 2; i <= 8; i++) {
+//         // await kirimEncounter(`2026-12-${i < 10 ? '0' + i : i}`);
+//         await kirimICD10(`2026-12-${i < 10 ? '0' + i : i}`);
+//         await kirimICD9(`2026-12-${i < 10 ? '0' + i : i}`);
+//         await updateEncounter(`2026-12-${i < 10 ? '0' + i : i}`);
+//         await console.log(`Selesai 2026-02-${i < 10 ? '0' + i : i}`);
+//     }
+// })();
+// kirimEncounter("2026-12-08");
 // cron.schedule('0 4 * * *', async () => {
 //     loop(7);
 //     console.log('Job Jam 4 Selesai ' + getDate(0));

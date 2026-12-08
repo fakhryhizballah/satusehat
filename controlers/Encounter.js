@@ -6,6 +6,7 @@ const { bangsal, poliklinik, reg_periksa, kamar_inap, kamar, pasien, kelurahan, 
 const { Op } = require("sequelize");
 const { fetchSatusehat, fetchSatusehatPatch, fetchSatusehatBatch } = require("../helpersfetch/satusehat");
 const { getPractitioner , getPatient } = require("./identitas");
+const { chunkArray } = require('../helpers')
 
 async function kirimEncounter(date) {
     let dateFormatted = date.split("-").join("/").replace(/-/g, "/");
@@ -155,30 +156,52 @@ async function kirimEncounter(date) {
     }
     console.log('total Encounter:', bundel.entry.length);
     if (bundel.entry.length > 0) {
-        let kirimBundle = await fetchSatusehatBatch("POST", bundel).catch((err) => {
-            console.log(JSON.stringify(err, null, 2));
-            return
-        });
-        console.log('berhasil terkirim:', kirimBundle.total);
-        if (kirimBundle.total == 0) {
-            console.log(JSON.stringify(kirimBundle, null, 2));
-            console.log(JSON.stringify(bundel.entry, null, 2));
-            if (kirimBundle.issue === "duplicate") {
-                for (let y of bundel.entry) {
-                    let subject = y.resource.subject.reference.replace('Patient/', '')
-                    console.log(subject, y.resource.identifier[0].value)
-                    await getEncounter(subject, y.resource.identifier[0].value)
+        // Pecah entry menjadi kelipatan 200
+        const entryChunks = chunkArray(bundel.entry, 200);
 
+        for (let index = 0; index < entryChunks.length; index++) {
+            const currentChunk = entryChunks[index];
+
+            // Buat payload baru untuk setiap chunk
+            const batchPayload = {
+                "resourceType": "Bundle",
+                "type": "transaction",
+                "entry": currentChunk
+            };
+
+            console.log(`Mengirim batch ${index + 1} dari ${entryChunks.length} (${currentChunk.length} entries)...`);
+
+            let kirimBundle = await fetchSatusehatBatch("POST", batchPayload).catch((err) => {
+                console.error(`Error pada batch ${index + 1}:`, JSON.stringify(err, null, 2));
+                return null;
+            });
+
+            // Gunakan 'continue' agar jika 1 batch gagal/network error, batch berikutnya tetap berjalan
+            if (!kirimBundle) continue;
+
+            console.log(`Batch ${index + 1} berhasil terkirim:`, kirimBundle.total);
+
+            if (kirimBundle.total == 0) {
+                console.log(JSON.stringify(kirimBundle, null, 2));
+                console.log(JSON.stringify(currentChunk, null, 2));
+
+                if (kirimBundle.issue === "duplicate") {
+                    for (let y of currentChunk) {
+                        let subject = y.resource.subject.reference.replace('Patient/', '');
+                        console.log(subject, y.resource.identifier[0].value);
+                        await getEncounter(subject, y.resource.identifier[0].value);
+                    }
                 }
+                // Tidak perlu 'return' agar loop tetap lanjut ke batch berikutnya
             } else {
-                return
-            }
-        } else {
-            for (let i = 0; i < bundel.entry.length; i++) {
-                let data = bundel.entry[i].resource;
-                data.id = kirimBundle.entry[i].response.resourceID;
-                let x = await Encounter.create(data).catch(err => console.log(err));
-            // console.log(x)
+                for (let i = 0; i < currentChunk.length; i++) {
+                    let data = currentChunk[i].resource;
+                    data.id = kirimBundle.entry[i]?.response?.resourceID; // Optional chaining untuk safety
+
+                    if (data.id) {
+                        await Encounter.create(data).catch(err => console.error('DB Insert Error:', err));
+                    }
+                }
             }
         }
     }

@@ -227,6 +227,13 @@ function findBestMatchKFA(keyword, items) {
 
     return bestItem;
 }
+const chunkArray = (array, size) => {
+    const chunks = [];
+    for (let i = 0; i < array.length; i += size) {
+        chunks.push(array.slice(i, i + size));
+    }
+    return chunks;
+};
 
 module.exports = {
     convmils,
@@ -239,5 +246,6 @@ module.exports = {
     convertToISO3,
     days,
     validateNIK,
-    findBestMatchKFA
+    findBestMatchKFA,
+    chunkArray
 }
