@@ -234,6 +234,22 @@ const chunkArray = (array, size) => {
     }
     return chunks;
 };
+function normalizeNumber(input) {
+    // Ubah ke string dan ganti semua koma menjadi titik
+    let cleaned = String(input).trim().replace(/,/g, '.');
+
+    // Opsional: pastikan hanya menyisakan angka dan satu titik desimal
+    const parts = cleaned.split('.');
+    if (parts.length > 2) {
+        cleaned = parts.shift() + '.' + parts.join('');
+    }
+
+    // Hapus karakter selain angka dan titik
+    cleaned = cleaned.replace(/[^0-9.]/g, '');
+
+    const numberValue = parseFloat(cleaned);
+    return isNaN(numberValue) ? null : numberValue; // atau return cleaned jika butuh string
+}
 
 module.exports = {
     convmils,
@@ -247,5 +263,6 @@ module.exports = {
     days,
     validateNIK,
     findBestMatchKFA,
-    chunkArray
+    chunkArray,
+    normalizeNumber
 }
