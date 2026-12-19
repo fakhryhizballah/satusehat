@@ -614,6 +614,141 @@ async function kirimObservation(date) {
     return
 }
 
+async function updateWheight(date) {
+    const findExisitng = await Observation.aggregate(
+        [{
+            $match: {
+                'code.coding.display': 'Body weight',
+                'valueQuantity.value': 0,
+                // Catatan: jika effectiveDateTime bertipe Date, ganti ke rentang $gte/$lt
+                effectiveDateTime: { $regex: date }
+            },
+        },
+        {
+            $addFields: {
+                encounterRef: {
+                    $arrayElemAt: [{ $split: ['$encounter.reference', '/'] }, 1],
+                },
+                petugasId: {
+                    $arrayElemAt: [
+                        { $split: [{ $arrayElemAt: ['$performer.reference', 0] }, '/'] },
+                        1,
+                    ],
+                },
+            },
+        },
+        {
+            $lookup: {
+                from: 'encounters',
+                let: { encId: '$encounterRef' },
+                pipeline: [
+                    { $match: { $expr: { $eq: ['$id', '$$encId'] } } },
+                    {
+                        $project: {
+                            _id: 0,
+                            noRawat: { $arrayElemAt: ['$identifier.value', 0] },
+                            status: '$class.code',
+                        },
+                    },
+                ],
+                as: 'dataEncounter',
+            },
+        },
+        {
+            $lookup: {
+                from: 'practitioners',
+                let: { pracId: '$petugasId' },
+                pipeline: [
+                    { $match: { $expr: { $eq: ['$id', '$$pracId'] } } },
+                    {
+                        $project: {
+                            _id: 0,
+                            nip: { $arrayElemAt: ['$identifier.value', 2] },
+                        },
+                    },
+                ],
+                as: 'dataPetugas',
+            },
+        },
+        {
+            $project: {
+                _id: 0,
+                id: '$id',
+                subject: '$subject.reference',
+                noRawat: { $first: '$dataEncounter.noRawat' },
+                status: { $first: '$dataEncounter.status' },
+                nip: { $first: '$dataPetugas.nip' },
+            },
+        }]
+    );
+    for (let x of findExisitng) {
+        console.log(x.status)
+        if (x.status === "IMP") {
+            let cekRanap = await pemeriksaan_ranap.findOne({
+                where: {
+                    no_rawat: x.noRawat,
+                    tgl_perawatan: date,
+                    nip: x.nip
+                },
+                attributes: ['berat']
+            })
+            if (!cekRanap) {
+                continue
+            }
+            console.log(cekRanap)
+            let berat = normalizeNumber(cekRanap.berat)
+            if (!berat) {
+                continue
+            }
+            console.log(x.id)
+            console.log(berat)
+            let update = await fetchSatusehatPatch("PATCH", `/Observation/${x.id}`, [
+                {
+                    "op": "replace",
+                    "path": "/valueQuantity/value",
+                    "value": berat
+                }
+            ])
+            console.log(update)
+            let simpanUpdate = await Observation.updateOne({ id: x.id }, { 'valueQuantity.value': update.valueQuantity.value })
+            console.log(simpanUpdate)
+        } else {
+            let cekRalan = await pemeriksaan_ralan.findOne({
+                where: {
+                    no_rawat: x.noRawat,
+                    tgl_perawatan: date,
+                    nip: x.nip
+                },
+                attributes: ['berat']
+            })
+            if (!cekRalan) {
+                continue
+            }
+            console.log(cekRalan)
+            let berat = normalizeNumber(cekRalan.berat)
+            if (!berat) {
+                continue
+            }
+            console.log(x.id)
+            console.log(berat)
+            let update = await fetchSatusehatPatch("PATCH", `/Observation/${x.id}`, [
+                {
+                    "op": "replace",
+                    "path": "/valueQuantity/value",
+                    "value": berat
+                }
+            ])
+            console.log(update)
+            let simpanUpdate = await Observation.updateOne({ id: x.id }, { 'valueQuantity.value': update.valueQuantity.value })
+            console.log(simpanUpdate)
+        }
+
+    }
+    console.log("selesai", findExisitng.length)
+    return
+}
+
 module.exports = {
-    kirimObservation
+    kirimObservation,
+    updateWheight
 }
