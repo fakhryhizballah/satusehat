@@ -11,6 +11,11 @@ module.exports = (sequelize, DataTypes) => {
      */
     static associate(models) {
       // define association here
+      permintaan_detail_permintaan_lab.belongsTo(models.template_laboratorium, {
+        foreignKey: "id_template",
+        as: 'template_laboratorium'
+
+      })
     }
 
   }
