@@ -177,7 +177,7 @@ function BodyTemperatureObservation(config = {}) {
     ];
 
     this.valueQuantity = {
-        value: Number(config.temperature) || 0,
+        value: Number(config.temperature),
         unit: "Cel",
         system: "http://unitsofmeasure.org",
         code: "Cel"
@@ -288,7 +288,7 @@ function BodyWeightObservation(config = {}) {
     ];
 
     this.valueQuantity = {
-        value: Number(config.weight) || 0,
+        value: Number(config.bodyWeight) || 0,
         unit: "kg",
         system: "http://unitsofmeasure.org",
         code: "kg"
@@ -349,6 +349,116 @@ function OxygenSaturationObservation(config = {}) {
         code: "%"
     };
 }
+function AbdominalcircumferenceObservation(config = {}) {
+    const nowIsoStr = new Date().toISOString();
+
+    this.resourceType = "Observation";
+    this.status = "final";
+
+    this.category = [
+        {
+            coding: [
+                {
+                    system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                    code: "vital-signs",
+                    display: "Vital Signs"
+                }
+            ]
+        }
+    ];
+
+    this.code = {
+        coding: [
+            {
+                system: "http://loinc.org",
+                code: "8302-2",
+                display: "Abdominal circumference"
+            }
+        ]
+    };
+
+    this.subject = {
+        reference: `Patient/${config.patientId || ''}`,
+        display: config.patientDisplay || ''
+    };
+
+    this.encounter = {
+        reference: `Encounter/${config.encounterId || ''}`,
+        display: config.encounterDisplay || ''
+    };
+
+    this.effectiveDateTime = config.effectiveDate;
+    this.issued = config.effectiveDate;
+
+    this.performer = [
+        {
+            reference: `Practitioner/${config.practitionerId || ''}`,
+            display: config.practitionerDisplay || ''
+        }
+    ];
+
+    this.valueQuantity = {
+        value: Number(config.lingkar_perut) || 0,
+        unit: "cm",
+        system: "http://unitsofmeasure.org",
+        code: "cm"
+    };
+}
+function BodyheightObservation(config = {}) {
+    const nowIsoStr = new Date().toISOString();
+
+    this.resourceType = "Observation";
+    this.status = "final";
+
+    this.category = [
+        {
+            coding: [
+                {
+                    system: "http://terminology.hl7.org/CodeSystem/observation-category",
+                    code: "vital-signs",
+                    display: "Vital Signs"
+                }
+            ]
+        }
+    ];
+
+    this.code = {
+        coding: [
+            {
+                system: "http://loinc.org",
+                code: "8302-2",
+                display: "Body height"
+            }
+        ]
+    };
+
+    this.subject = {
+        reference: `Patient/${config.patientId || ''}`,
+        display: config.patientDisplay || ''
+    };
+
+    this.encounter = {
+        reference: `Encounter/${config.encounterId || ''}`,
+        display: config.encounterDisplay || ''
+    };
+
+    this.effectiveDateTime = config.effectiveDate;
+    this.issued = config.effectiveDate;
+
+    this.performer = [
+        {
+            reference: `Practitioner/${config.practitionerId || ''}`,
+            display: config.practitionerDisplay || ''
+        }
+    ];
+
+    this.valueQuantity = {
+        value: Number(config.height) || 0,
+        unit: "cm",
+        system: "http://unitsofmeasure.org",
+        code: "cm"
+    };
+}
 // Export menggunakan pola CommonJS
 module.exports = { 
     HeartRateObservation, 
@@ -356,5 +466,7 @@ module.exports = {
     BodyTemperatureObservation,
     RespiratoryRateObservation,
     BodyWeightObservation,
+    BodyheightObservation,
+    AbdominalcircumferenceObservation,
     OxygenSaturationObservation
 };

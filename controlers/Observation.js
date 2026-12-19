@@ -255,7 +255,7 @@ async function kirimObservation(date) {
                         let dataBodyheightObservation = new BodyheightObservation({
                             ...sharedConfig,
                             encounterDisplay: "Pemeriksaan Fisik Berat Badan pada pasien " + x.subject.display + " pada tanggal " + i.tgl_perawatan + " " + i.jam_rawat + " no rawat " + norawat,
-                            weight: i.tinggi
+                            height: i.tinggi
                         });
                         const BodyheightEntry = {
                             "fullUrl": "urn:uuid:" + crypto.randomUUID(),
