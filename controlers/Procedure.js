@@ -137,14 +137,14 @@ async function kirimICD9(date) {
 
         const kirimBundle = await fetchSatusehatBatch("POST", subBundel).catch((err) => {
             console.log(JSON.stringify(err, null, 2));
-            return undefined;
+            return err;
         });
 
         // Pengecekan undefined ditaruh di awal agar tidak memicu TypeError saat membaca .total
         if (!kirimBundle || kirimBundle.total == 0) {
             console.log(JSON.stringify(subBundel, null, 2));
             console.log(JSON.stringify(kirimBundle, null, 2));
-            throw new Error(kirimBundle?.error || `Gagal mengirim batch ${index + 1} ke SATUSEHAT`);
+            // throw new Error(kirimBundle?.error || `Gagal mengirim batch ${index + 1} ke SATUSEHAT`);
         }
 
         const proceduresData = subBundel.entry.map((entry, i) => {

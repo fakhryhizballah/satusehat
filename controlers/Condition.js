@@ -10,12 +10,19 @@ async function kirimICD10(date) {
     const encounters = await Encounter.find({
         'identifier.value': { $regex: new RegExp(`^${dateFormatted}`) },
         'diagnosis': { '$exists': false }
-    }, 'identifier subject id');
+    }, 'identifier subject id class');
     console.log("Total Encounter:", encounters.length);
     for (let x of encounters) {
+        let status = ""
+        if (x.class.code === "IMP") {
+            status = "Ranap"
+        } else {
+            status = "Ralan"
+        }
         let dataCondition = await diagnosa_pasien.findAll({
             where: {
-                no_rawat: x.identifier[0].value
+                no_rawat: x.identifier[0].value,
+                status: status
             },
             order: [
                 ['prioritas', 'ASC']
@@ -92,7 +99,7 @@ async function kirimICD10(date) {
             });
         }
         if (bundel.entry.length > 0) {
-            // console.log(JSON.stringify(bundel, null, 2));
+            console.log(JSON.stringify(bundel, null, 2));
             let kirimBundle = await fetchSatusehatBatch("POST", bundel).catch((err) => {
                 console.log(JSON.stringify(err, null, 2));
                 return
