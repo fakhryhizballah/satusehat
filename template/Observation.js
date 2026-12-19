@@ -177,7 +177,7 @@ function BodyTemperatureObservation(config = {}) {
     ];
 
     this.valueQuantity = {
-        value: Number(config.temperature),
+        value: config.temperature,
         unit: "Cel",
         system: "http://unitsofmeasure.org",
         code: "Cel"
@@ -288,7 +288,7 @@ function BodyWeightObservation(config = {}) {
     ];
 
     this.valueQuantity = {
-        value: Number(config.bodyWeight) || 0,
+        value: Number(config.bodyWeight),
         unit: "kg",
         system: "http://unitsofmeasure.org",
         code: "kg"
@@ -343,7 +343,7 @@ function OxygenSaturationObservation(config = {}) {
     ];
 
     this.valueQuantity = {
-        value: Number(config.spo2) || 0,
+        value: Number(config.oxygenSaturation),
         unit: "%",
         system: "http://unitsofmeasure.org",
         code: "%"

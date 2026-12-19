@@ -7,6 +7,7 @@ const Observation = require("../modelsMongoose/Observation");
 const Careplan = require("../modelsMongoose/CarePlan");
 const {pemeriksaan_ralan, pemeriksaan_ranap, pegawai, } = require("../models");
 const { Op } = require("sequelize");
+const { normalizeNumber } = require("../helpers/index")
 const { fetchSatusehat, fetchSatusehatPatch, fetchSatusehatBatch } = require("../helpersfetch/satusehat");
 const { HeartRateObservation, BloodPressureObservation, BodyTemperatureObservation, RespiratoryRateObservation, BodyWeightObservation, BodyheightObservation, OxygenSaturationObservation } = require("../template/Observation");
 const { ClinicalCarePlan } = require("../template/CarePlan");
@@ -200,7 +201,7 @@ async function kirimObservation(date) {
                         let dataTemperatureObservation = new BodyTemperatureObservation({
                             ...sharedConfig,
                             encounterDisplay: "Pemeriksaan Fisik Suhu Tubuh pada pasien " + x.subject.display + " pada tanggal " + i.tgl_perawatan + " " + i.jam_rawat + " no rawat " + norawat,
-                            temperature: i.suhu_tubuh
+                            temperature: normalizeNumber(i.suhu_tubuh)
                         });
                         const temperatureEntry = {
                             "fullUrl": "urn:uuid:" + crypto.randomUUID(),
@@ -237,7 +238,7 @@ async function kirimObservation(date) {
                         let dataBodyWeightObservation = new BodyWeightObservation({
                             ...sharedConfig,
                             encounterDisplay: "Pemeriksaan Fisik Berat Badan pada pasien " + x.subject.display + " pada tanggal " + i.tgl_perawatan + " " + i.jam_rawat + " no rawat " + norawat,
-                            weight: i.berat
+                            bodyWeight: normalizeNumber(i.berat)
                         });
                         const bodyWeightEntry = {
                             "fullUrl": "urn:uuid:" + crypto.randomUUID(),
@@ -459,8 +460,7 @@ async function kirimObservation(date) {
                         let dataTemperatureObservation = new BodyTemperatureObservation({
                             ...sharedConfig,
                             encounterDisplay: "Pemeriksaan Fisik Suhu Tubuh pada pasien " + x.subject.display + " pada tanggal " + i.tgl_perawatan + " " + i.jam_rawat + " no rawat " + norawat,
-
-                            temperature: i.suhu_tubuh
+                            temperature: normalizeNumber(i.suhu_tubuh)
                         });
                         const temperatureEntry = {
                             "fullUrl": "urn:uuid:" + crypto.randomUUID(),
@@ -497,8 +497,7 @@ async function kirimObservation(date) {
                         let dataBodyWeightObservation = new BodyWeightObservation({
                             ...sharedConfig,
                             encounterDisplay: "Pemeriksaan Fisik Berat Badan pada pasien " + x.subject.display + " pada tanggal " + i.tgl_perawatan + " " + i.jam_rawat + " no rawat " + norawat,
-
-                            bodyWeight: i.berat
+                            bodyWeight: normalizeNumber(i.berat)
                         });
                         const bodyWeightEntry = {
                             "fullUrl": "urn:uuid:" + crypto.randomUUID(),
@@ -510,6 +509,24 @@ async function kirimObservation(date) {
                         };
                         if (!isEntryDuplicate(bundel, bodyWeightEntry)) {
                             bundel.entry.push(bodyWeightEntry);
+                        }
+                    }
+                    if (i.tinggi != '' && i.tinggi != 0) {
+                        let dataBodyheightObservation = new BodyheightObservation({
+                            ...sharedConfig,
+                            encounterDisplay: "Pemeriksaan Fisik Berat Badan pada pasien " + x.subject.display + " pada tanggal " + i.tgl_perawatan + " " + i.jam_rawat + " no rawat " + norawat,
+                            height: i.tinggi
+                        });
+                        const BodyheightEntry = {
+                            "fullUrl": "urn:uuid:" + crypto.randomUUID(),
+                            "resource": dataBodyheightObservation,
+                            "request": {
+                                "method": "POST",
+                                "url": "Observation"
+                            }
+                        };
+                        if (!isEntryDuplicate(bundel, BodyheightEntry)) {
+                            bundel.entry.push(BodyheightEntry);
                         }
                     }
                     if (i.spo2 != '' && i.spo2 !== 0) {
