@@ -8,7 +8,7 @@ const Careplan = require("../modelsMongoose/CarePlan");
 const {pemeriksaan_ralan, pemeriksaan_ranap, pegawai, } = require("../models");
 const { Op } = require("sequelize");
 const { fetchSatusehat, fetchSatusehatPatch, fetchSatusehatBatch } = require("../helpersfetch/satusehat");
-const { HeartRateObservation, BloodPressureObservation, BodyTemperatureObservation, RespiratoryRateObservation, BodyWeightObservation, OxygenSaturationObservation } = require("../template/Observation");
+const { HeartRateObservation, BloodPressureObservation, BodyTemperatureObservation, RespiratoryRateObservation, BodyWeightObservation, BodyheightObservation, OxygenSaturationObservation } = require("../template/Observation");
 const { ClinicalCarePlan } = require("../template/CarePlan");
 const { getPractitioner } = require("./identitas");
 const crypto = require('crypto');
@@ -249,6 +249,24 @@ async function kirimObservation(date) {
                         };
                         if (!isEntryDuplicate(bundel, bodyWeightEntry)) {
                             bundel.entry.push(bodyWeightEntry);
+                        }
+                    }
+                    if (i.tinggi != '' && i.tinggi != 0) {
+                        let dataBodyheightObservation = new BodyheightObservation({
+                            ...sharedConfig,
+                            encounterDisplay: "Pemeriksaan Fisik Berat Badan pada pasien " + x.subject.display + " pada tanggal " + i.tgl_perawatan + " " + i.jam_rawat + " no rawat " + norawat,
+                            weight: i.tinggi
+                        });
+                        const BodyheightEntry = {
+                            "fullUrl": "urn:uuid:" + crypto.randomUUID(),
+                            "resource": dataBodyheightObservation,
+                            "request": {
+                                "method": "POST",
+                                "url": "Observation"
+                            }
+                        };
+                        if (!isEntryDuplicate(bundel, BodyheightEntry)) {
+                            bundel.entry.push(BodyheightEntry);
                         }
                     }
                     if (i.spo2 != '' && i.spo2 != 0) {
