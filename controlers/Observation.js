@@ -197,7 +197,9 @@ async function kirimObservation(date) {
                             bundel.entry.push(diastolicEntry);
                         }
                     }
-                    if (i.suhu_tubuh != '' && i.suhu_tubuh != 0) {
+                    const suhu = normalizeNumber(i.suhu_tubuh);
+
+                    if (suhu !== null && suhu !== 0) {
                         let dataTemperatureObservation = new BodyTemperatureObservation({
                             ...sharedConfig,
                             encounterDisplay: "Pemeriksaan Fisik Suhu Tubuh pada pasien " + x.subject.display + " pada tanggal " + i.tgl_perawatan + " " + i.jam_rawat + " no rawat " + norawat,
