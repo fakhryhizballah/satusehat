@@ -1,4 +1,5 @@
 
+const Org_id = process.env.Organization_id_SATUSEHAT
 function HeartRateObservation(config = {}) {
     // Definisikan default datetime jika tidak disediakan
     const todayStr = new Date().toISOString().split('T')[0];
@@ -459,14 +460,85 @@ function BodyheightObservation(config = {}) {
         code: "cm"
     };
 }
+
+function LaboratoryObservation(config = {}) {
+    const nowIsoStr = new Date().toISOString();
+    this.resourceType = "Observation";
+    this.status = "final";
+    this.identifier = [
+        {
+            system: `http://sys-ids.kemkes.go.id/observation/${Org_id}`,
+            use: "official",
+            value: config.labSridNominal
+        }
+    ];
+
+    this.category = [
+        {
+            coding: [
+                {
+                    "system": "http://terminology.hl7.org/CodeSystem/observation-category",
+                    "code": "laboratory",
+                    "display": "Laboratory"
+                }
+            ]
+        }
+    ];
+
+    this.code = {
+        coding: [
+            {
+                system: config.typeSystem,
+                code: config.typeCode,
+                display: config.typeDisplay
+            }
+        ]
+    };
+
+    this.subject = config.subject;
+
+    this.encounter = config.encounter;
+
+    this.effectiveDateTime = config.effectiveDate;
+    this.issued = config.effectiveDate;
+
+    this.performer = config.performer;
+
+    this.specimen = {
+        reference: `Specimen/${config.specimen}`
+    };
+    this.basedOn = [
+        {
+            "reference": `ServiceRequest/${config.ServiceRequest}`
+        }
+    ];
+    this.referenceRange = [{
+        text: config.referenceRange
+    }]
+    this.note = [{
+        text: config.valueString
+    }]
+
+    if (config.Unit_of_Measure) {
+        this.valueQuantity = {
+            value: config.valueNilai,
+            unit: config.Unit_of_Measure,
+            system: "http://unitsofmeasure.org",
+            code: config.Unit_of_Measure
+        };
+    } else {
+        this.valueString = String(config.valueNilai);
+    }
+}
 // Export menggunakan pola CommonJS
-module.exports = { 
-    HeartRateObservation, 
+module.exports = {
+    HeartRateObservation,
     BloodPressureObservation,
     BodyTemperatureObservation,
     RespiratoryRateObservation,
     BodyWeightObservation,
     BodyheightObservation,
     AbdominalcircumferenceObservation,
-    OxygenSaturationObservation
+    OxygenSaturationObservation,
+    LaboratoryObservation
 };

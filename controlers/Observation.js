@@ -5,11 +5,13 @@ const Patient = require("../modelsMongoose/Patient");
 const Encounter = require("../modelsMongoose/Encounter");
 const Observation = require("../modelsMongoose/Observation");
 const Careplan = require("../modelsMongoose/CarePlan");
-const {pemeriksaan_ralan, pemeriksaan_ranap, pegawai, } = require("../models");
+const Lab = require("../modelsMongoose/Lab");
+const Specimen = require("../modelsMongoose/Specimen");
+const { pemeriksaan_ralan, pemeriksaan_ranap, pegawai, permintaan_lab, permintaan_detail_permintaan_lab, detail_periksa_lab } = require("../models");
 const { Op } = require("sequelize");
 const { normalizeNumber } = require("../helpers/index")
 const { fetchSatusehat, fetchSatusehatPatch, fetchSatusehatBatch } = require("../helpersfetch/satusehat");
-const { HeartRateObservation, BloodPressureObservation, BodyTemperatureObservation, RespiratoryRateObservation, BodyWeightObservation, BodyheightObservation, OxygenSaturationObservation } = require("../template/Observation");
+const { HeartRateObservation, BloodPressureObservation, BodyTemperatureObservation, RespiratoryRateObservation, BodyWeightObservation, BodyheightObservation, OxygenSaturationObservation, LaboratoryObservation } = require("../template/Observation");
 const { ClinicalCarePlan } = require("../template/CarePlan");
 const { getPractitioner } = require("./identitas");
 const crypto = require('crypto');
@@ -615,6 +617,236 @@ async function kirimObservation(date) {
     console.log('selesai kirim observation rawat inap: ' + ranap + ' ralan: ' + ralan);
     return
 }
+async function kirimHasilObservationLab(date) {
+    // 1. Ambil daftar noorder yang valid pada tanggal tersebut.
+    // Hapus include template_laboratorium & pegawai jika tidak dipakai di bawah
+    // (tetap pakai required: true untuk filter permintaan yang punya detail).
+    const findPermintaanLab = await permintaan_lab.findAll({
+        where: {
+            tgl_permintaan: date,
+            tgl_hasil: { [Op.ne]: '0000-00-00' }
+        },
+        attributes: ['noorder'],
+        include: [
+            {
+                model: permintaan_detail_permintaan_lab,
+                as: 'permintaan_detail_permintaan_lab',
+                attributes: [],
+                required: true
+            }
+        ],
+        raw: true
+    });
+
+    if (!findPermintaanLab.length) {
+        console.log(`Tidak ada permintaan lab pada tanggal ${date}`);
+        return;
+    }
+
+    const noOrderList = [...new Set(findPermintaanLab.map(x => x.noorder))];
+    const escapeRegex = (str) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const noOrderPattern = new RegExp(`^(${noOrderList.map(escapeRegex).join('|')})-`);
+
+    // 2. Batch Specimen + lookup ServiceRequest (1 query MongoDB)
+    const allSpecimens = await Specimen.aggregate([
+        {
+            $match: {
+                'identifier.value': noOrderPattern
+            }
+        },
+        {
+            $addFields: {
+                serviceRequestIds: {
+                    $map: {
+                        input: '$request',
+                        as: 'req',
+                        in: {
+                            $arrayElemAt: [
+                                { $split: ['$$req.reference', '/'] },
+                                1
+                            ]
+                        }
+                    }
+                }
+            }
+        },
+        {
+            $lookup: {
+                from: 'servicerequests',
+                localField: 'serviceRequestIds',
+                foreignField: 'id',
+                as: 'serviceRequests'
+            }
+        }
+    ]);
+
+    if (!allSpecimens.length) {
+        console.log(`Tidak ada Specimen ditemukan untuk tanggal ${date}`);
+        return;
+    }
+
+    // Kumpulkan semua key unik untuk prefetch tahap berikutnya
+    const allSridValues = new Set();
+    const allNoRawat = new Set();
+    const allTemplateIds = new Set();
+
+    for (const specimen of allSpecimens) {
+        for (const sr of specimen.serviceRequests || []) {
+            const sridVal = sr.identifier?.[0]?.value;
+            if (!sridVal) continue;
+
+            allSridValues.add(sridVal);
+
+            const [, idTemplate] = sridVal.split('-');
+            if (idTemplate) allTemplateIds.add(idTemplate);
+
+            const noRawat = sr.encounter?.display;
+            if (noRawat) allNoRawat.add(noRawat);
+        }
+    }
+
+    if (!allSridValues.size) return;
+
+    // 3. Prefetch Observation, detail_periksa_lab, dan Lab secara paralel (masing-masing 1 query)
+    const [existingObs, hasilLabs, paketLabs] = await Promise.all([
+        Observation.find(
+            { 'identifier.value': { $in: [...allSridValues] } },
+            { 'identifier.value': 1, _id: 0 }
+        ).lean(),
+
+        detail_periksa_lab.findAll({
+            where: {
+                tgl_periksa: date,
+                no_rawat: { [Op.in]: [...allNoRawat] },
+                id_template: { [Op.in]: [...allTemplateIds] },
+                nilai: {
+                    [Op.and]: [
+                        { [Op.not]: null },
+                        { [Op.ne]: '' }
+                    ]
+                }
+            },
+            attributes: ['no_rawat', 'id_template', 'jam', 'nilai', 'nilai_rujukan'],
+            raw: true
+        }),
+
+        Lab.find({
+            id_template: { $in: [...allTemplateIds] }
+        }).lean()
+    ]);
+
+    // Bangun struktur lookup O(1)
+    const existingObsSet = new Set(
+        existingObs.flatMap(obs => (obs.identifier || []).map(i => i.value))
+    );
+
+    const hasilMap = new Map(
+        hasilLabs.map(h => [`${h.no_rawat}|${h.id_template}`, h])
+    );
+
+    const paketMap = new Map(
+        paketLabs.map(p => [String(p.id_template), p])
+    );
+
+    // 4. Rakit & kirim bundle per Specimen tanpa ada query lagi di dalam loop
+    let totalBundel = 0;
+
+    for (const specimen of allSpecimens) {
+        const bundel = {
+            resourceType: 'Bundle',
+            type: 'transaction',
+            entry: []
+        };
+
+        const noorderLabel = specimen.identifier?.[0]?.value?.split('-')[0] || specimen.id;
+
+        for (const sr of specimen.serviceRequests || []) {
+            const sridVal = sr.identifier?.[0]?.value;
+            if (!sridVal || existingObsSet.has(sridVal)) continue;
+
+            const [, idTemplate] = sridVal.split('-');
+            const noRawat = sr.encounter?.display;
+
+            const getHasil = hasilMap.get(`${noRawat}|${idTemplate}`);
+            if (!getHasil) continue;
+
+            const findPaket = paketMap.get(String(idTemplate));
+            if (!findPaket) {
+                console.warn(`Mapping Lab tidak ditemukan untuk id_template: ${idTemplate}`);
+                continue;
+            }
+
+            const payload = {
+                labSridNominal: sridVal,
+                typeSystem: findPaket.Code_System,
+                typeCode: findPaket.Code,
+                typeDisplay: findPaket.Display,
+                subject: sr.subject,
+                encounter: sr.encounter,
+                effectiveDate: `${date}T${getHasil.jam}+07:00`,
+                performer: sr.performer,
+                referenceRange: getHasil.nilai_rujukan,
+                specimen: specimen.id,
+                ServiceRequest: sr.id,
+                valueString: getHasil.nilai,
+                valueNilai: findPaket.Unit_of_Measure
+                    ? normalizeNumber(getHasil.nilai)
+                    : getHasil.nilai
+            };
+
+            if (findPaket.Unit_of_Measure) {
+                payload.Unit_of_Measure = findPaket.Unit_of_Measure;
+            }
+
+            bundel.entry.push({
+                fullUrl: `urn:uuid:${crypto.randomUUID()}`,
+                resource: new LaboratoryObservation(payload),
+                request: {
+                    method: 'POST',
+                    url: 'Observation'
+                }
+            });
+        }
+
+        if (!bundel.entry.length) continue;
+        console.log(JSON.stringify(bundel, null, 2))
+
+        const batchResponse = await fetchSatusehatBatch('POST', bundel);
+
+        const issues = batchResponse?.issue || batchResponse?.response?.issue;
+        if (!batchResponse || batchResponse.total === 0 || !Array.isArray(batchResponse.entry)) {
+            console.error(`Gagal kirim bundle untuk ${noorderLabel}:`, JSON.stringify(issues || batchResponse, null, 2));
+            if (issues?.[0]?.code === 'duplicate') {
+                console.warn(issues[0].details?.text);
+            }
+            continue;
+        }
+
+        console.log(`Berhasil kirim ObservationLAB (${bundel.entry.length} item) untuk ${noorderLabel}`);
+
+        const docsToInsert = [];
+        for (let i = 0; i < bundel.entry.length; i++) {
+            const resEntry = batchResponse.entry[i]?.response;
+            if (resEntry?.resourceID) {
+                const rawResource = bundel.entry[i].resource;
+                const plainDoc = typeof rawResource.toObject === 'function'
+                    ? rawResource.toObject()
+                    : { ...rawResource };
+                delete plainDoc._id;
+                plainDoc.id = resEntry.resourceID;
+                docsToInsert.push(plainDoc);
+            }
+        }
+
+        if (docsToInsert.length > 0) {
+            await Observation.insertMany(docsToInsert);
+            totalBundel++;
+        }
+    }
+
+    console.log(`Bundel Specimen Terkirim ${totalBundel} dari ${findPermintaanLab.length}`);
+}
+
 
 async function updateWheight(date) {
     const findExisitng = await Observation.aggregate(
@@ -752,5 +984,6 @@ async function updateWheight(date) {
 
 module.exports = {
     kirimObservation,
+    kirimHasilObservationLab,
     updateWheight
 }
