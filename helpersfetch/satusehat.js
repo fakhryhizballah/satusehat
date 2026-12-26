@@ -346,6 +346,26 @@ async function getIHS(status, nik) {
     return getIHS;
 
 }
+async function getMasterData(params, id) {
+    // https://api-satusehat.kemkes.go.id/masterdata/v1/cities?province_codes=61
+    let authData = await auth();
+    let config = {
+        method: 'get',
+        maxBodyLength: Infinity,
+        url: `https://api-satusehat.kemkes.go.id/masterdata/v1/${params}=${id}`,
+        headers: {
+            'Authorization': `Bearer ${authData.access_token}`
+        }
+    };
+    try {
+        const response = await axios(config);
+        // console.log(response.data.entry[0].resource);
+        return response.data;
+    }
+    catch (error) {
+        console.log(error);
+    }
+}
 // getIHS('Patient', '6172016609010003');
 // getIHS('Practitioner', '1271211711770003'); // dr
 
@@ -951,5 +971,6 @@ module.exports = {
     fetchSatusehat,
     fetchSatusehatPatch,
     fetchSatusehatBatch,
-    fetchKFH
+    fetchKFH,
+    getMasterData
 }

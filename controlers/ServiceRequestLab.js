@@ -3,15 +3,17 @@ const Observation = require("../modelsMongoose/Observation");
 const Lab = require("../modelsMongoose/Lab");
 const Patient = require("../modelsMongoose/Patient");
 const ServiceRequest = require("../modelsMongoose/ServiceRequest");
+const DiagnosticReport = require("../modelsMongoose/DiagnosticReport");
 const Specimen = require("../modelsMongoose/Specimen");
 const { fetchSatusehat, fetchSatusehatPatch, fetchSatusehatBatch } = require("../helpersfetch/satusehat");
-const { permintaan_lab, permintaan_detail_permintaan_lab, template_laboratorium, pegawai, detail_periksa_lab, } = require("../models");
+const { permintaan_lab, permintaan_detail_permintaan_lab, template_laboratorium, pegawai, detail_periksa_lab, saran_kesan_lab } = require("../models");
 const { ServiceRequestLab } = require("../template/ServiceRequest");
 const { SpecimenLab } = require("../template/Specimen");
 const { LaboratoryObservation } = require("../template/Observation");
+const { DiagnosticReportLab } = require("../template/DiagnosticReport");
 const { getPractitioner } = require("./identitas");
 const crypto = require('crypto');
-const { Op } = require("sequelize");
+const { Op, Sequelize } = require("sequelize");
 const { normalizeNumber } = require("../helpers/index")
 
 async function kirimServiceRequestLab(date) {
@@ -560,10 +562,11 @@ async function kirimSpecimenLab(date) {
             continue;
         }
 
+        console.log(JSON.stringify(bundel, null, 2))
         const batchResponse = await fetchSatusehatBatch('POST', bundel);
-
         const issues = batchResponse?.issue || batchResponse?.response?.issue;
         if (!batchResponse || batchResponse.total === 0 || !Array.isArray(batchResponse.entry)) {
+            
             console.error(`Gagal kirim bundle untuk ${x.noorder}:`, JSON.stringify(issues || batchResponse, null, 2));
             if (issues?.[0]?.code === 'duplicate') {
                 console.warn(issues[0].details?.text);
@@ -1030,9 +1033,124 @@ async function kirimHasilObservationLab(date) {
     console.log(`Bundel Specimen Terkirim ${totalBundel} dari ${findPermintaanLab.length}`);
 }
 
+async function kirimDiagnosticReportLab(date) {
+    const dataKesan = await saran_kesan_lab.findAll({
+        where: {
+            tgl_periksa: date,
+            // jam: { [Op.ne]: '0000-00-00' }
+        },
+        include: [
+            {
+                model: permintaan_lab,
+                as: 'permintaan_lab',
+                required: false, // false = LEFT JOIN, true = INNER JOIN
+                on: {
+                    no_rawat: Sequelize.where(
+                        Sequelize.col('saran_kesan_lab.no_rawat'),
+                        '=',
+                        Sequelize.col('permintaan_lab.no_rawat')
+                    ),
+                    tgl: Sequelize.where(
+                        Sequelize.col('saran_kesan_lab.tgl_periksa'),
+                        '=',
+                        Sequelize.col('permintaan_lab.tgl_hasil')
+                    ),
+                    jam: Sequelize.where(
+                        Sequelize.col('saran_kesan_lab.jam'),
+                        '=',
+                        Sequelize.col('permintaan_lab.jam_hasil')
+                    )
+                }
+            }
+        ]
+    });
+    // console.log(JSON.stringify(dataKesan,null,2))
+    const bundel = {
+        resourceType: "Bundle",
+        type: "transaction",
+        entry: []
+    };
+    for (let x of dataKesan){
+        console.log(x)
+        let isExist = await DiagnosticReport.findOne(
+            { "identifier.value": `${x.permintaan_lab.noorder}` },
+            "id"   
+        )
+        if (isExist){
+            continue
+        }
+        let findHasil = await Observation.find(
+            { "identifier.value": RegExp(`^${x.permintaan_lab.noorder}`) }
+        )
+        console.log(x.permintaan_lab.noorder)
+        console.log(JSON.stringify(findHasil,null,2))
+        let findPermintaan = await ServiceRequest.find(
+            { "identifier.value": RegExp(`^${x.permintaan_lab.noorder}`) }
+        )
+        let findSpesiment = await Specimen.find(
+            { "identifier.value": RegExp(`^${x.permintaan_lab.noorder}`) }
+        )
+        let dataKesan = {
+            reportIdNominal: x.permintaan_lab.noorder,
+            coding: findHasil.map((item) => item.code.coding[0]),
+            patientId: findHasil[0].subject,
+            encounterId: findHasil[0].encounter,
+            effectiveDateTime: `${x.tgl_periksa}T${x.jam}+07:00`,
+            practitionerId: findHasil[0].performer,
+            coding: findHasil.map((item) => item.code.coding[0]),
+            observationIds: findHasil.map((item) => item.id),
+            specimenId: findSpesiment.map((item) => item.id),
+            serviceRequestId: findPermintaan.map((item) => item.id),
+            conclusion: `kesan: ${x.kesan} | saran: ${x.saran}`
+        }
+       let dataDiagnosticReportLab = new DiagnosticReportLab(dataKesan)
+        bundel.entry.push({
+            fullUrl: `urn:uuid:${crypto.randomUUID()}`,
+            resource: dataDiagnosticReportLab,
+            request: {
+                method: "POST",
+                url: "DiagnosticReport"
+            }
+        });
+        console.log(JSON.stringify(bundel,null,2))
+       
+    }
+    const batchResponse = await fetchSatusehatBatch("POST", bundel);
+
+    // Tangani error / OperationOutcome dari SATUSEHAT tanpa menghentikan loop utama
+    const issues = batchResponse?.issue || batchResponse?.response?.issue;
+    if (!batchResponse || batchResponse.total === 0 || !Array.isArray(batchResponse.entry)) {
+        console.error(`Gagal kirim bundle untuk ${x.noorder}:`, JSON.stringify(issues || batchResponse, null, 2));
+        if (issues?.[0]?.code === "duplicate") {
+            console.warn(issues[0].details?.text);
+        }
+    }
+
+    console.log(`Berhasil kirim DiagnosticReport (${bundel.entry.length} item)`);
+
+    const docsToInsert = [];
+    for (let i = 0; i < bundel.entry.length; i++) {
+        const resEntry = batchResponse.entry[i]?.response;
+        if (resEntry?.resourceID) {
+            const rawResource = bundel.entry[i].resource;
+            const plainDoc = typeof rawResource.toObject === 'function' ? rawResource.toObject() : { ...rawResource };
+            delete plainDoc._id;
+            plainDoc.id = resEntry.resourceID;
+            docsToInsert.push(plainDoc);
+        }
+    }
+
+    if (docsToInsert.length > 0) {
+        await DiagnosticReport.insertMany(docsToInsert);
+        // totalBundel++
+    }
+
+}
+
 
 
 module.exports = {
     kirimServiceRequestLab,
-    kirimSpecimenLab
+    kirimSpecimenLab,
+    kirimDiagnosticReportLab
 }

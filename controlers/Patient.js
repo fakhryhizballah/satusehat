@@ -7,10 +7,9 @@ const { Op } = require("sequelize");
 const { fetchSatusehat, fetchSatusehatPatch, fetchSatusehatBatch, getMasterData } = require("../helpersfetch/satusehat");
 const { getPractitioner, getPatient } = require("./identitas");
 const { reg_periksa,  pasien, kelurahan, kecamatan, kabupaten, propinsi, pegawai } = require("../models");
-const { Items } = require('openai/resources/conversations.js');
-mongoose.connect(process.env.MONGO_URI)
-    .then(() => console.log('Terhubung ke MongoDB!'))
-    .catch(err => console.error('Gagal terhubung ke MongoDB:', err));
+// mongoose.connect(process.env.MONGO_URI)
+//     .then(() => console.log('Terhubung ke MongoDB!'))
+//     .catch(err => console.error('Gagal terhubung ke MongoDB:', err));
 
     async function blukEncounter(noRawat) {
         let isexist = await Encounter.find({
@@ -101,18 +100,114 @@ async function findPx(date) {
 
                 console.log("ERROR")
                 console.log(kirimDataPasien)
-                return
+                continue
             }else{
                 let simpan = await Patient.create(kirimDataPasien);
                 console.log(simpan)
 
             }
-
             // return
-        
         }
     }
 }
+
+async function kabirasiKab(code) {
+    let kode_kab = await getMasterData('cities?province_codes', code)
+    console.log(kode_kab.data)
+    let data = kode_kab.data.map(item => ({
+        ...item,
+        name: item.name
+            // .replace(/^Kab\.\s*/, "Kabupaten ")
+            .replace(/^Kab\.\s*/i, "Kabupaten ")
+            .replace(/\b(Adm|Kep)\.\s*/gi, "")
+            .replace(/\s+/g, " ")
+            .toUpperCase()
+    }));
+    for (let x of data) {
+        console.log(x)
+        let bynameKab = await kabupaten.findOne({
+            where: { nm_kab: x.name }
+        })
+        console.log(bynameKab)
+        if (bynameKab == null) {
+            let create = await kabupaten.create({
+                kd_kab: x.bps_code,
+                nm_kab: x.name
+            })
+            console.log('create', create)
+            continue
+        }
+        if (x.bps_code == bynameKab.dataValues.kd_kab) {
+            console.log("sama")
+            continue
+        }
+
+        let statusUpdate = await kabupaten.update(
+            { kd_kab: x.bps_code },
+            { where: { nm_kab: x.name } }
+        )
+        if (statusUpdate[0] == 1) {
+            console.log("Updated kd_kab to", x.bps_code)
+            continue
+        }
+        console.log('Selesai?')
+
+
+        return
+
+    }
+
+}
+// kabirasiKab('18')
+async function kabirasiKec(code) {
+    let kode_kab = await getMasterData('districts?city_codes', code)
+    console.log(kode_kab.data)
+    let data = kode_kab.data.map(item => ({
+        ...item,
+        name: item.name
+            // .replace(/^Kab\.\s*/, "Kabupaten ")
+            .toUpperCase()
+    }));
+    for (let x of data) {
+        console.log(x)
+        let bynameKab = await kecamatan.findOne({
+            where: { nm_kec: x.name }
+        })
+        console.log(bynameKab)
+        if (bynameKab == null) {
+            let create = await kecamatan.create({
+                kd_kec: x.bps_code,
+                nm_kec: x.name
+            })
+            console.log('create', create)
+            continue
+        }
+        if (x.bps_code == bynameKab.dataValues.kd_kec) {
+            console.log("sama")
+            continue
+        }
+        else {
+
+            console.log("TIDAK SAMA")
+            return
+        }
+
+        // let statusUpdate = await kecamatan.update(
+        //     { kd_kec: x.bps_code },
+        //     { where: { nm_kec: x.name } }
+        // )
+        // if (statusUpdate[0] == 1) {
+        //     console.log("Updated kec to", x.bps_code)
+        //     continue
+        // }
+        console.log('Selesai?')
+
+
+        return
+
+    }
+}
+// kabirasiKec('3322')
 module.exports = {
     findPx
 }
