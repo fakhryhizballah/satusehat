@@ -116,7 +116,7 @@ async function findPx(date) {
     }
 }
 
-async function PxNull(date) {
+async function PxNull() {
     let nullKeys = await client.keys('satusehat:null:Patient:61*');
     // console.log('Null patient keys:', nullKeys);
     // if (nullKeys && nullKeys.length > 0) {
@@ -195,7 +195,6 @@ async function PxNull(date) {
         }
     }
 }
-PxNull()
 async function kabirasiKab(code) {
     let kode_kab = await getMasterData('cities?province_codes', code)
     console.log(kode_kab.data)
@@ -294,5 +293,6 @@ async function kabirasiKec(code) {
 }
 // kabirasiKec('3322')
 module.exports = {
-    findPx
+    findPx,
+    PxNull
 }
