@@ -7,10 +7,10 @@ const { Op } = require("sequelize");
 const { fetchSatusehat, fetchSatusehatPatch, fetchSatusehatBatch, getMasterData } = require("../helpersfetch/satusehat");
 const { getPractitioner, getPatient } = require("./identitas");
 const { reg_periksa,  pasien, kelurahan, kecamatan, kabupaten, propinsi, pegawai } = require("../models");
-// mongoose.connect(process.env.MONGO_URI)
-//     .then(() => console.log('Terhubung ke MongoDB!'))
-//     .catch(err => console.error('Gagal terhubung ke MongoDB:', err));
-
+mongoose.connect(process.env.MONGO_URI)
+    .then(() => console.log('Terhubung ke MongoDB!'))
+    .catch(err => console.error('Gagal terhubung ke MongoDB:', err));
+const client = require("../config/redis");
     async function blukEncounter(noRawat) {
         let isexist = await Encounter.find({
             'identifier.value': { $regex: noRawat, $options: 'i' }
@@ -56,6 +56,11 @@ async function findPx(date) {
             console.log("pasien tidak ada", pasienNotExist, x.no_rawat, x.pasien.no_ktp)
             console.log(JSON.stringify(x.pasien, null, 2))
             if (x.pasien.no_ktp.includes("00000000")){
+                console.log(x.pasien.nm_pasien)
+                console.log(x.pasien.no_ktp)
+                continue
+            }
+            if (x.pasien.no_ktp.includes("-")) {
                 console.log(x.pasien.nm_pasien)
                 console.log(x.pasien.no_ktp)
                 continue
@@ -111,6 +116,86 @@ async function findPx(date) {
     }
 }
 
+async function PxNull(date) {
+    let nullKeys = await client.keys('satusehat:null:Patient:61*');
+    // console.log('Null patient keys:', nullKeys);
+    // if (nullKeys && nullKeys.length > 0) {
+    //     return false
+    // }
+    let data = nullKeys.map(item => item.split(':').pop());
+    console.log(data)
+    for (let x of data) {
+        let pasienNotExist = 0;
+        let ihsPasen = await getPatient(x, 'id name')
+        if (!ihsPasen) {
+            pasienNotExist++
+            console.log("pasien tidak ada", pasienNotExist, x)
+            let findpx = await pasien.findOne({
+                where: {
+                    no_ktp: x
+                },
+                attributes: ['no_ktp', 'no_peserta', 'nm_pasien', 'jk', 'tgl_lahir', 'tmp_lahir', 'alamat', 'kd_prop', 'kd_kab', 'kd_kec', 'kd_kel'],
+                include: [{
+                    model: kelurahan,
+                    as: 'kelurahan',
+                }]
+            })
+            console.log(JSON.stringify(findpx, null, 2))
+            let newIdentitas = {
+                nik: findpx.no_ktp,
+                no_bpjs: findpx.no_peserta,
+                name: findpx.nm_pasien,
+                gender: findpx.jk === 'P' ? 'female' : 'male',
+                birthDate: findpx.tgl_lahir,
+                addressLine: findpx.alamat,
+                provinceCode: String(findpx.kd_prop),
+                // cityCode: "6107",
+                // districtCode: "610701",
+                // villageCode: "6107012004"
+            }
+            try {
+                const kode_kab = await getMasterData('cities?province_codes', findpx.kd_prop)
+                // console.log(JSON.stringify(kode_kab.data, null, 2))
+                const cities = kode_kab.data.find(item => item.bps_code == findpx.kd_kab)
+                newIdentitas.city = cities.name
+                newIdentitas.cityCode = cities.code
+                const kode_kec = await getMasterData('districts?city_codes', cities.code)
+                const district = kode_kec.data.find(item => item.bps_code == findpx.kd_kec)
+                console.log(district.name)
+                newIdentitas.districtCode = district.code
+                const kode_kel = await getMasterData('sub-districts?district_codes', district.code)
+                const village = kode_kel.data.find(item => item.name.toLowerCase().replaceAll(" ", "") == findpx.kelurahan.nm_kel.toLowerCase().replaceAll(" ", ""))
+                console.log(kode_kel)
+                console.log(village)
+                newIdentitas.villageCode = village.code
+                console.log(newIdentitas)
+
+            } catch (error) {
+                console.log(error)
+                continue
+            }
+            let dataNewPatientSatusehat = new PatientSatusehat(newIdentitas)
+            console.log(JSON.stringify(dataNewPatientSatusehat, null, 4));
+            let kirimDataPasien = await fetchSatusehat("POST", "/Patient", dataNewPatientSatusehat)
+            console.log(JSON.stringify(kirimDataPasien, null, 2))
+            if (kirimDataPasien.total == 0) {
+
+                console.log("ERROR")
+                console.log(kirimDataPasien)
+                continue
+            } else {
+                let simpan = await Patient.create(kirimDataPasien);
+                console.log(simpan)
+                let hapus = await client.del(`satusehat:null:Patient:${x}`);
+                console.log(hapus)
+                continue
+                // 'satusehat:null:Patient:'
+            }
+            return
+        }
+    }
+}
+PxNull()
 async function kabirasiKab(code) {
     let kode_kab = await getMasterData('cities?province_codes', code)
     console.log(kode_kab.data)
