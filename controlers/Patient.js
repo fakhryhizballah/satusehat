@@ -118,14 +118,19 @@ async function findPx(date) {
 
 async function PxNull() {
     let nullKeys = await client.keys('satusehat:null:Patient:61*');
-    // console.log('Null patient keys:', nullKeys);
-    // if (nullKeys && nullKeys.length > 0) {
-    //     return false
-    // }
     let data = nullKeys.map(item => item.split(':').pop());
     console.log(data)
     for (let x of data) {
         let pasienNotExist = 0;
+        const sudahAda = await client.sIsMember('nik:uncomplite', x);
+        const sudahAda2 = await client.sIsMember('nik:error', x);
+
+        if (sudahAda) {
+            continue
+        }
+        if (sudahAda2) {
+            continue
+        }
         let ihsPasen = await getPatient(x, 'id name')
         if (!ihsPasen) {
             pasienNotExist++
@@ -149,9 +154,6 @@ async function PxNull() {
                 birthDate: findpx.tgl_lahir,
                 addressLine: findpx.alamat,
                 provinceCode: String(findpx.kd_prop),
-                // cityCode: "6107",
-                // districtCode: "610701",
-                // villageCode: "6107012004"
             }
             try {
                 const kode_kab = await getMasterData('cities?province_codes', findpx.kd_prop)
@@ -172,6 +174,7 @@ async function PxNull() {
 
             } catch (error) {
                 console.log(error)
+                await client.sAdd('nik:uncomplite', findpx.no_ktp);
                 continue
             }
             let dataNewPatientSatusehat = new PatientSatusehat(newIdentitas)
@@ -179,9 +182,9 @@ async function PxNull() {
             let kirimDataPasien = await fetchSatusehat("POST", "/Patient", dataNewPatientSatusehat)
             console.log(JSON.stringify(kirimDataPasien, null, 2))
             if (kirimDataPasien.total == 0) {
-
                 console.log("ERROR")
                 console.log(kirimDataPasien)
+                await client.sAdd('nik:error', findpx.no_ktp);
                 continue
             } else {
                 let simpan = await Patient.create(kirimDataPasien);
