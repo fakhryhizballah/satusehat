@@ -115,6 +115,102 @@ async function findPx(date) {
         }
     }
 }
+async function createPx(nik) {
+    let isexist = await Patient.findOne({
+        'identifier.value': nik
+    }, 'id')
+    if (isexist) {
+        console.log('sudah ada')
+        return isexist
+    }
+    let cariIHSnumber = await fetchSatusehat("GET", `/Patient?identifier=https://fhir.kemkes.go.id/id/nik|${nik}`)
+    console.log(cariIHSnumber)
+    if (cariIHSnumber.total > 0) {
+        console.log('di tambahkan')
+        let findPatient = await pasien.findOne({
+            attributes: ['nm_pasien', 'no_ktp'],
+            where: {
+                no_ktp: nik
+            },
+        })
+        // console.log(findPatient);
+        let dataIHSnumber = cariIHSnumber.entry[0].resource
+        // 1. Cari indeks tempat NIK berada
+        let nikIndex = dataIHSnumber.identifier.findIndex(id =>
+            id.system === "https://fhir.kemkes.go.id/id/nik"
+        );
+        if (nikIndex !== -1) {
+            dataIHSnumber.identifier[nikIndex].value = nik;
+        }
+        if (!findPatient) {
+            await Patient.create(dataIHSnumber);
+            return dataIHSnumber
+        }
+
+        dataIHSnumber.name[0].text = findPatient.nm_pasien
+        await Patient.create(dataIHSnumber);
+        let hapus = await client.del(`satusehat:null:Patient:${nik}`);
+        return dataIHSnumber
+    }
+    let findpx = await pasien.findOne({
+        where: {
+            no_ktp: nik
+        },
+        attributes: ['no_ktp', 'no_peserta', 'nm_pasien', 'jk', 'tgl_lahir', 'tmp_lahir', 'alamat', 'kd_prop', 'kd_kab', 'kd_kec', 'kd_kel'],
+        include: [{
+            model: kelurahan,
+            as: 'kelurahan',
+        }]
+    })
+
+    console.log(JSON.stringify(findpx, null, 2))
+    let newIdentitas = {
+        nik: findpx.no_ktp,
+        no_bpjs: findpx.no_peserta,
+        name: findpx.nm_pasien,
+        gender: findpx.jk === 'P' ? 'female' : 'male',
+        birthDate: findpx.tgl_lahir,
+        addressLine: findpx.alamat,
+        provinceCode: String(findpx.kd_prop),
+    }
+    try {
+        const kode_kab = await getMasterData('cities?province_codes', findpx.kd_prop)
+        // console.log(JSON.stringify(kode_kab.data, null, 2))
+        const cities = kode_kab.data.find(item => item.bps_code == findpx.kd_kab)
+        newIdentitas.city = cities.name
+        newIdentitas.cityCode = cities.code
+        const kode_kec = await getMasterData('districts?city_codes', cities.code)
+        const district = kode_kec.data.find(item => item.bps_code == findpx.kd_kec)
+        console.log(district.name)
+        newIdentitas.districtCode = district.code
+        const kode_kel = await getMasterData('sub-districts?district_codes', district.code)
+        const village = kode_kel.data.find(item => item.name.toLowerCase().replaceAll(" ", "") == findpx.kelurahan.nm_kel.toLowerCase().replaceAll(" ", ""))
+        console.log(kode_kel)
+        console.log(village)
+        newIdentitas.villageCode = village.code
+        console.log(newIdentitas)
+
+    } catch (error) {
+        console.log(error)
+        // await client.sAdd('nik:uncomplite', findpx.no_ktp);
+
+    }
+    let dataNewPatientSatusehat = new PatientSatusehat(newIdentitas)
+    console.log(JSON.stringify(dataNewPatientSatusehat, null, 4));
+    let kirimDataPasien = await fetchSatusehat("POST", "/Patient", dataNewPatientSatusehat)
+    console.log(JSON.stringify(kirimDataPasien, null, 2))
+    if (kirimDataPasien.total == 0) {
+        console.log("ERROR")
+        console.log(kirimDataPasien)
+        // await client.sAdd('nik:error', findpx.no_ktp);
+
+    } else {
+        let simpan = await Patient.create(kirimDataPasien);
+        console.log(simpan)
+        let hapus = await client.del(`satusehat:null:Patient:${nik}`);
+        console.log(hapus)
+    }
+}
 
 async function PxNull() {
     let nullKeys = await client.keys('satusehat:null:Patient:61*');
@@ -297,5 +393,6 @@ async function kabirasiKec(code) {
 // kabirasiKec('3322')
 module.exports = {
     findPx,
-    PxNull
+    PxNull,
+    createPx
 }
