@@ -302,103 +302,74 @@ async function kirimMedicationDispense(date) {
     let dataPemberianObat = await MedicationRequest.aggregate([
         {
             '$match': {
-                'encounter.display': {
-                    '$regex': dateFormatted
-                }
+                // Idealnya pakai range Date: authoredOn: { $gte: startDate, $lt: endDate }
+                // Jika tetap regex, beri anchor ^ jika tanggal ada di awal string
+                'encounter.display': { '$regex': `^${dateFormatted}` }
             }
         },
         {
             '$addFields': {
-                'full_req_reference': {
-                    '$concat': [
-                        'MedicationRequest/', '$id'
-                    ]
+                'full_req_reference': { '$concat': ['MedicationRequest/', '$id'] },
+                'raw_medication_id': {
+                    '$arrayElemAt': [{ '$split': ['$medicationReference.reference', '/'] }, 1]
                 }
             }
-        }, {
+        },
+        {
+        // Gunakan localField & foreignField agar Multikey Index terpakai
             '$lookup': {
                 'from': 'medicationdispenses',
-                'let': {
-                    'req_ref': '$full_req_reference'
-                },
-                'pipeline': [
-                    {
-                        '$match': {
-                            '$expr': {
-                                '$in': [
-                                    '$$req_ref', {
-                                        '$ifNull': [
-                                            '$authorizingPrescription.reference', []
-                                        ]
-                                    }
-                                ]
-                            }
-                        }
-                    }
-                ],
+                'localField': 'full_req_reference',
+                'foreignField': 'authorizingPrescription.reference',
                 'as': 'dispense_data'
             }
-        }, {
+        },
+        {
             '$match': {
-                'dispense_data': {
-                    '$size': 0
-                }
+                'dispense_data': { '$size': 0 }
             }
-        }, {
-            '$unset': [
-                'dispense_data', 'full_req_reference'
-            ]
-        }, {
+        },
+        {
+        // Gunakan localField & foreignField langsung ke index id
             '$lookup': {
                 'from': 'medications',
-                'let': {
-                    'raw_medication_id': {
-                        '$arrayElemAt': [
-                            {
-                                '$split': [
-                                    '$medicationReference.reference', '/'
-                                ]
-                            }, 1
-                        ]
-                    }
-                },
-                'pipeline': [
-                    {
-                        '$match': {
-                            '$expr': {
-                                '$eq': [
-                                    '$id', '$$raw_medication_id'
-                                ]
-                            }
-                        }
-                    }
-                ],
+                'localField': 'raw_medication_id',
+                'foreignField': 'id',
                 'as': 'medication_data'
             }
-        }, {
+        },
+        {
             '$unwind': {
                 'path': '$medication_data',
                 'preserveNullAndEmptyArrays': true
             }
-        }, {
+        },
+        {
             '$lookup': {
                 'from': 'kfas',
                 'localField': 'medication_data.code.coding.code',
                 'foreignField': 'dataKFA.code',
                 'as': 'kfk_data'
             }
-        }, {
+        },
+        {
             '$unwind': {
                 'path': '$kfk_data',
                 'preserveNullAndEmptyArrays': true
             }
-        }, {
+        },
+        {
             '$addFields': {
                 'letak_barang': '$kfk_data.letak_barang'
             }
+        },
+        {
+            '$unset': ['dispense_data', 'full_req_reference', 'raw_medication_id']
         }
     ])
     let i = 0
+
+    console.log(dataPemberianObat)
     console.log(dataPemberianObat.length)
     let bundel = {
         "resourceType": "Bundle",
